@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launchpad Graveyard — Solana Launch Survival Study</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--text:#e6edf3;--muted:#9aa7b4;
+        --dead:#484f58;--zombie:#d29922;--alive:#3fb950;--thriving:#58a6ff;--accent:#f85149}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);
+    font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+  h1{font-size:2.2rem;margin:.2em 0 .1em} h2{margin-top:2em;border-bottom:1px solid var(--line);padding-bottom:.3em}
+  .sub{color:var(--muted);max-width:760px} .accent{color:var(--accent)}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:22px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card .big{font-size:2rem;font-weight:700} .card .lbl{color:var(--muted);font-size:.9rem}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:.95rem}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right}
+  th:first-child,td:first-child{text-align:left} th{color:var(--muted);font-weight:600}
+  .bar{display:flex;height:26px;border-radius:6px;overflow:hidden;margin:6px 0 2px;background:#21262d}
+  .bar div{height:100%} .barlbl{font-size:.9rem;color:var(--muted)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:.9rem;margin:8px 0}
+  .sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .note{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;color:var(--muted)}
+  a{color:var(--thriving)} code{background:#21262d;padding:1px 6px;border-radius:5px}
+  .foot{margin-top:40px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line);padding-top:16px}
+  .pill{display:inline-block;padding:0 8px;border-radius:20px;font-size:.8rem;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="pill">CoinGecko “Long Tail” Hackathon · Analytics, Data &amp; Media</div>
+  <h1>🪦 Launchpad Graveyard</h1>
+  <p class="sub"><strong>What are the odds a Solana launchpad token is still trading a week — or a month — after launch?</strong>
+  We sampled launch cohorts from five Solana launchpads through the CoinGecko API, followed every sampled token to its
+  best pool anywhere on Solana (so graduates still count as alive), and classified survival by real 24h trading volume.</p>
+  <p class="sub" id="generated">Loading snapshot…</p>
+
+  <div class="cards" id="cards"></div>
+
+  <h2>Survival by launchpad &amp; cohort age</h2>
+  <div class="legend">
+    <span><span class="sw" style="background:var(--dead)"></span>Dead — $0 volume (24h)</span>
+    <span><span class="sw" style="background:var(--zombie)"></span>Zombie — &lt;$100</span>
+    <span><span class="sw" style="background:var(--alive)"></span>Alive — $100–$10k</span>
+    <span><span class="sw" style="background:var(--thriving)"></span>Thriving — ≥$10k</span>
+  </div>
+  <div id="bars"></div>
+  <div id="table"></div>
+
+  <h2>The few that made it</h2>
+  <p class="sub">Highest-volume survivors from the ~30-day cohorts, wherever on Solana they trade now.</p>
+  <div id="survivors"></div>
+
+  <h2>Methodology — and the honest caveat</h2>
+  <div class="note" id="method"></div>
+
+  <div class="foot">
+    Data by <a href="https://www.coingecko.com/en/api" rel="noopener">CoinGecko API</a> (onchain Pools Megafilter +
+    token pools, Solana network). Built for the CoinGecko “Long Tail” hackathon on Superteam Earn.
+    Reproduce it: <code>python -m src.collect</code> with your own CoinGecko Analyst key (see README).
+    This is a data study, not financial advice.
+  </div>
+</div>
+<script>
+const medianAge=c=>{if(!c.tokens.length)return"—";const g=new Date(window.__gen).getTime();
+  const ages=c.tokens.map(t=>(g-new Date(t.pool_created_at).getTime())/864e5).sort((a,b)=>a-b);
+  const m=ages.length%2?ages[(ages.length-1)/2]:(ages[ages.length/2-1]+ages[ages.length/2])/2;return m.toFixed(1)+"d";};
+const fmt$=v=>v==null?"—":"$"+Math.round(v).toLocaleString("en-US");
+fetch("data/snapshot.json").then(r=>r.json()).then(s=>{
+  window.__gen=s.generated_at;
+  document.getElementById("generated").textContent =
+    "Snapshot generated "+new Date(s.generated_at).toUTCString()+" · Source: "+s.source;
+  const cells=s.cells.filter(c=>c.n_sampled>=20);
+  const tot=cells.reduce((a,c)=>a+c.n_sampled,0);
+  const alive=cells.reduce((a,c)=>a+c.counts.alive+c.counts.thriving,0);
+  const dead=cells.reduce((a,c)=>a+c.counts.dead,0);
+  const c30=cells.filter(c=>c.cohort.includes("30"));
+  const tot30=c30.reduce((a,c)=>a+c.n_sampled,0);
+  const alive30=c30.reduce((a,c)=>a+c.counts.alive+c.counts.thriving,0);
+  const best30=[...c30].sort((a,b)=>b.survival_pct-a.survival_pct)[0];
+  document.getElementById("cards").innerHTML=[
+    [tot.toLocaleString(),"launchpad tokens followed to their best Solana pool"],
+    [(100*dead/tot).toFixed(1)+"%","were completely dead — $0 traded in 24h"],
+    [(100*alive30/tot30).toFixed(1)+"%","of ~30-day-old launches still trade ≥$100/day"],
+    [best30?best30.launchpad+" "+best30.survival_pct+"%":"—","best ~30-day survival of any launchpad"],
+  ].map(([b,l])=>`<div class="card"><div class="big">${b}</div><div class="lbl">${l}</div></div>`).join("");
+
+  const colors={dead:"var(--dead)",zombie:"var(--zombie)",alive:"var(--alive)",thriving:"var(--thriving)"};
+  document.getElementById("bars").innerHTML=cells.map(c=>`
+    <div class="barlbl"><strong>${c.launchpad}</strong> · launched ${c.cohort} ago · n=${c.n_sampled}
+      · <span class="accent">${c.survival_pct}% still trading ≥$100/day</span></div>
+    <div class="bar">${Object.entries(c.counts).map(([k,v])=>
+      `<div title="${k}: ${v}" style="width:${100*v/c.n_sampled}%;background:${colors[k]}"></div>`).join("")}</div>`).join("");
+
+  document.getElementById("table").innerHTML=`<table><tr><th>Launchpad</th><th>Cohort</th><th>Median age</th><th>Indexed pools listed</th>
+    <th>Sampled</th><th>Dead</th><th>Zombie</th><th>Alive</th><th>Thriving</th><th>Survival ≥$100/d</th>
+    <th>Graduated*</th></tr>${s.cells.map(c=>`<tr><td>${c.launchpad}</td><td>${c.cohort}</td>
+    <td>${medianAge(c)}</td><td>${c.indexed_capped_at_page_limit?"≥":""}${c.n_indexed_pools.toLocaleString()}</td><td>${c.n_sampled}</td>
+    <td>${c.counts.dead}</td><td>${c.counts.zombie}</td><td>${c.counts.alive}</td><td>${c.counts.thriving}</td>
+    <td><strong>${c.survival_pct==null?"no cohort in index":c.survival_pct+"%"}</strong></td><td>${c.graduated_among_alive}</td>
+    </tr>`).join("")}</table>
+    <p class="sub">*Graduated = still trading, and its best pool is no longer on the launchpad it was born on.</p>`;
+
+  const surv=c30.flatMap(c=>c.tokens.filter(t=>t.class==="alive"||t.class==="thriving")
+      .map(t=>({...t,launchpad:c.launchpad})))
+    .sort((a,b)=>b.best_volume_h24_usd-a.best_volume_h24_usd).slice(0,12);
+  document.getElementById("survivors").innerHTML=`<table><tr><th>Token</th><th>Born on</th><th>Launched</th>
+    <th>Trades now on</th><th>24h volume</th><th>FDV</th><th>Class</th></tr>${surv.map(t=>`<tr>
+    <td>${t.name}</td><td>${t.launchpad}</td><td>${t.pool_created_at.slice(0,10)}</td>
+    <td>${t.best_pool_dex||"—"}</td><td>${fmt$(t.best_volume_h24_usd)}</td><td>${fmt$(t.best_fdv_usd)}</td>
+    <td>${t.class}${t.graduated?" · graduated":""}</td></tr>`).join("")}</table>`;
+
+  document.getElementById("method").textContent=s.methodology;
+}).catch(e=>{document.getElementById("generated").textContent="Could not load data/snapshot.json — run python -m src.collect first. ("+e+")";});
+</script>
+</body>
+</html>
